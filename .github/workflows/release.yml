@@ -1,0 +1,31 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+# Add your release strategy here based on the application type:
+#
+#   CLI binary    → add a "goreleaser" job using .goreleaser.yml
+#   REST API      → add a "docker" job to build and push an image
+#   Library       → the test gate below is usually sufficient
+#   GitHub Pages  → add a "pages" job using actions/jekyll-build-pages
+
+jobs:
+  test:
+    name: Run Tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+
+      - name: Setup Go
+        uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6
+        with:
+          go-version-file: "go.mod"
+
+      - name: Run test suite
+        run: make test

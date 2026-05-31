@@ -1,0 +1,117 @@
+#!/bin/sh
+# scripts/rename-project: Initialize the scaffold for a new project.
+#
+# Usage:
+#   sh scripts/rename-project <project-name> <module-path> <github-org>
+#
+# Arguments:
+#   project-name   Short name used in sonar, goreleaser, etc. (e.g. "myservice")
+#   module-path    Full Go module path (e.g. "github.com/acme/myservice")
+#   github-org     GitHub org or username (e.g. "acme")
+#
+# Example:
+#   sh scripts/rename-project myservice github.com/acme/myservice acme
+#
+# What this script changes:
+#   - cmd/myapp/ directory:      renamed to cmd/<project-name>/
+#   - go.mod:                    module path
+#   - all *.go files:            import paths
+#   - Makefile:                  BINARY, CMD_MAIN
+#   - sonar-project.properties:  projectKey, organization
+#   - .github/workflows/release.yml: YOUR_ORG
+#   - .goreleaser.yml:           YOUR_ORG, myapp occurrences (if applicable)
+#   - LICENSE:                   YOUR_ORG
+#   - README.md:                 placeholder values
+
+set -e
+
+NEW_NAME="$1"
+NEW_MODULE="$2"
+NEW_ORG="$3"
+
+if [ -z "$NEW_NAME" ] || [ -z "$NEW_MODULE" ] || [ -z "$NEW_ORG" ]; then
+  echo "Usage: sh scripts/rename-project <project-name> <module-path> <github-org>" >&2
+  echo "Example: sh scripts/rename-project myservice github.com/acme/myservice acme" >&2
+  exit 1
+fi
+
+OLD_NAME="myapp"
+OLD_MODULE="github.com/YOUR_ORG/myapp"
+OLD_ORG="YOUR_ORG"
+
+echo "Initializing scaffold as '$NEW_NAME'"
+echo "  Module: $OLD_MODULE → $NEW_MODULE"
+echo "  Org:    $OLD_ORG → $NEW_ORG"
+echo ""
+
+# --- Helper: portable in-place sed ---
+replace() {
+  local from="$1" to="$2" file="$3"
+  if [ "$(uname)" = "Darwin" ]; then
+    sed -i '' "s|${from}|${to}|g" "$file"
+  else
+    sed -i "s|${from}|${to}|g" "$file"
+  fi
+}
+
+# 1. Rename cmd/myapp → cmd/<project-name>
+if [ -d "cmd/$OLD_NAME" ] && [ "$NEW_NAME" != "$OLD_NAME" ]; then
+  mv "cmd/$OLD_NAME" "cmd/$NEW_NAME"
+  echo "  Renamed: cmd/$OLD_NAME/ → cmd/$NEW_NAME/"
+fi
+
+# 2. Replace module path in all .go files
+find . -name '*.go' -not -path './.git/*' | while read -r f; do
+  replace "$OLD_MODULE" "$NEW_MODULE" "$f"
+done
+echo "  Updated: import paths in *.go files"
+
+# 3. go.mod
+replace "$OLD_MODULE" "$NEW_MODULE" go.mod
+echo "  Updated: go.mod"
+
+# 4. Makefile
+replace "BINARY     := $OLD_NAME" "BINARY     := $NEW_NAME" Makefile
+replace "CMD_MAIN   := ./cmd/$OLD_NAME" "CMD_MAIN   := ./cmd/$NEW_NAME" Makefile
+echo "  Updated: Makefile"
+
+# 5. sonar-project.properties
+replace "${OLD_ORG}_${OLD_NAME}" "${NEW_ORG}_${NEW_NAME}" sonar-project.properties
+replace "sonar.organization=${OLD_ORG}" "sonar.organization=${NEW_ORG}" sonar-project.properties
+echo "  Updated: sonar-project.properties"
+
+# 6. GitHub Actions release workflow
+replace "HOMEBREW_TAP_OWNER: ${OLD_ORG}" "HOMEBREW_TAP_OWNER: ${NEW_ORG}" .github/workflows/release.yml
+echo "  Updated: .github/workflows/release.yml"
+
+# 7. .goreleaser.yml (optional: only if the project builds a binary)
+if [ -f ".goreleaser.yml" ]; then
+  replace "$OLD_NAME" "$NEW_NAME" .goreleaser.yml
+  replace "${OLD_ORG}/${OLD_NAME}" "${NEW_ORG}/${NEW_NAME}" .goreleaser.yml
+  replace "homebrew-${OLD_NAME}" "homebrew-${NEW_NAME}" .goreleaser.yml
+  replace "${OLD_ORG}" "${NEW_ORG}" .goreleaser.yml
+  echo "  Updated: .goreleaser.yml"
+fi
+
+# 8. LICENSE
+replace "Copyright (c) 2025 ${OLD_ORG}" "Copyright (c) $(date +%Y) ${NEW_ORG}" LICENSE
+echo "  Updated: LICENSE"
+
+# 9. README.md
+replace "$OLD_MODULE" "$NEW_MODULE" README.md
+replace "$OLD_NAME" "$NEW_NAME" README.md
+replace "$OLD_ORG" "$NEW_ORG" README.md
+echo "  Updated: README.md"
+
+# 10. go mod tidy to generate go.sum
+echo ""
+echo "Running go mod tidy..."
+go mod tidy
+echo "  go.sum generated"
+
+echo ""
+echo "Done. Project is ready as '$NEW_NAME'."
+echo "Next steps:"
+echo "  1. sh scripts/setup        (install golangci-lint + git hooks)"
+echo "  2. make check              (verify compile + lint + tests pass)"
+echo "  3. git remote add origin https://github.com/$NEW_ORG/$NEW_NAME.git"
