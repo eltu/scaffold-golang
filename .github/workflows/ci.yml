@@ -57,7 +57,7 @@ jobs:
           go-version-file: "go.mod"
 
       - name: Run Snyk vulnerability scan
-        uses: snyk/actions/golang@cdb760004ba9ea4d525f2e043745dfe85bb9077e # v0.4.0
+        uses: snyk/actions/golang@12140f4059e244892ae643824a95459a102120dd # v0.4.0
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
         with:
